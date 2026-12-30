@@ -1,0 +1,6 @@
+{
+  "name": "SeatFlow",
+  "description": "Fast 1-bench-per-person exam seating allocator with anti-cheating interleaving, interactive room maps, printable door sheets, and instant student roll-number lookup.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

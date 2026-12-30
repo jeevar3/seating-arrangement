@@ -1,0 +1,47 @@
+rules_version = '2';
+
+service firebase.storage {
+  match /b/{bucket}/o {
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isAdmin() {
+      return isSignedIn()
+        && (request.auth.token.email == 'jeevarcse25_29@ksrce.ac.in'
+            || request.auth.token.email == 'jeevaraja2209@gmail.com')
+        && request.auth.token.email_verified == true;
+    }
+
+    // Default deny everything else
+    match /{allPaths=**} {
+      allow read, write: if false;
+    }
+
+    // Staff-uploaded CSV rosters (max 2 MB, text/csv only)
+    match /users/{userId}/csv/{fileName} {
+      allow read: if isOwner(userId) || isAdmin();
+      allow write: if isOwner(userId)
+        && request.resource.size > 0
+        && request.resource.size <= 2 * 1024 * 1024
+        && (request.resource.contentType.matches('text/csv.*')
+            || request.resource.contentType == 'application/vnd.ms-excel'
+            || request.resource.contentType == 'text/plain');
+      allow delete: if isOwner(userId) || isAdmin();
+    }
+
+    // Staff-saved QR codes & entrance poster PNG/JPEG images (max 5 MB)
+    match /users/{userId}/posters/{fileName} {
+      allow read: if isOwner(userId) || isAdmin();
+      allow write: if isOwner(userId)
+        && request.resource.size > 0
+        && request.resource.size <= 5 * 1024 * 1024
+        && request.resource.contentType.matches('image/(png|jpeg|webp)');
+      allow delete: if isOwner(userId) || isAdmin();
+    }
+  }
+}

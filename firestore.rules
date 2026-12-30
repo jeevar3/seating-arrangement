@@ -1,0 +1,291 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- Reusable Validation Primitives ---
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidShareCode(code) {
+      return code is string && code.size() >= 4 && code.size() <= 24 && code.matches('^[A-Z0-9\\-]+$');
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    // Trusted RBAC check: never reads client-editable profile role fields.
+    // Bootstrap admin emails strictly require verified email claim.
+    function isAdmin() {
+      return isSignedIn() && (
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+        || ((request.auth.token.email == 'jeevarcse25_29@ksrce.ac.in'
+             || request.auth.token.email == 'jeevaraja2209@gmail.com')
+            && request.auth.token.email_verified == true)
+      );
+    }
+
+    function isValidUserProfile(data, userId) {
+      return data.keys().hasAll(['uid', 'displayName', 'email', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'displayName', 'email', 'createdAt', 'updatedAt'])
+        && data.uid is string && data.uid == userId && isValidId(data.uid)
+        && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 100
+        && data.email is string && data.email.size() >= 3 && data.email.size() <= 160
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidAdminGrant(data, targetUid) {
+      return data.keys().hasAll(['uid', 'email', 'grantedBy', 'createdAt'])
+        && data.keys().hasOnly(['uid', 'email', 'grantedBy', 'createdAt'])
+        && data.uid is string && data.uid == targetUid && isValidId(data.uid)
+        && data.email is string && data.email.size() >= 3 && data.email.size() <= 160
+        && data.grantedBy is string && data.grantedBy == request.auth.uid && isValidId(data.grantedBy)
+        && data.createdAt is timestamp;
+    }
+
+    function isValidUploadRecord(data, userId) {
+      return data.keys().hasAll([
+          'ownerId', 'kind', 'fileName', 'storagePath',
+          'downloadUrl', 'contentType', 'sizeBytes', 'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'kind', 'fileName', 'storagePath',
+          'downloadUrl', 'contentType', 'sizeBytes', 'createdAt'
+        ])
+        && data.ownerId is string && data.ownerId == userId && isValidId(data.ownerId)
+        && data.kind is string && data.kind in ['csv', 'qr', 'poster']
+        && data.fileName is string && data.fileName.size() >= 1 && data.fileName.size() <= 160
+        && data.storagePath is string && data.storagePath.size() >= 1 && data.storagePath.size() <= 320
+        && data.downloadUrl is string && data.downloadUrl.size() >= 8 && data.downloadUrl.size() <= 1000
+        && data.downloadUrl.matches('^https://.*')
+        && data.contentType is string && data.contentType.size() >= 3 && data.contentType.size() <= 80
+        && data.sizeBytes is int && data.sizeBytes >= 0 && data.sizeBytes <= 5242880
+        && data.createdAt is timestamp;
+    }
+
+    function isValidFaculty(data, userId) {
+      return data.keys().hasAll(['ownerId', 'name', 'department', 'createdAt'])
+        && data.keys().hasOnly(['ownerId', 'name', 'department', 'phone', 'createdAt'])
+        && data.ownerId is string && data.ownerId == userId && isValidId(data.ownerId)
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 100
+        && data.department is string && data.department.size() >= 1 && data.department.size() <= 24
+        && (!('phone' in data) || (data.phone is string && data.phone.size() <= 32))
+        && data.createdAt is timestamp;
+    }
+
+    function isValidExamSession(data, userId) {
+      return data.keys().hasAll([
+          'ownerId', 'title', 'sessionType', 'date', 'timeSlot', 'institution',
+          'strategy', 'rooms', 'students', 'allocations', 'invigilatorAssignments',
+          'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'title', 'sessionType', 'date', 'timeSlot', 'institution',
+          'strategy', 'rooms', 'students', 'allocations', 'invigilatorAssignments',
+          'shareCode', 'createdAt', 'updatedAt'
+        ])
+        && data.ownerId is string && data.ownerId == userId && isValidId(data.ownerId)
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 160
+        && data.sessionType is string && data.sessionType in ['FN', 'AN']
+        && data.date is string && data.date.size() >= 1 && data.date.size() <= 60
+        && data.timeSlot is string && data.timeSlot.size() >= 1 && data.timeSlot.size() <= 80
+        && data.institution is string && data.institution.size() <= 160
+        && data.strategy is string && data.strategy in ['zigzag', 'column', 'row']
+        && data.rooms is list && data.rooms.size() <= 30 && (data.rooms.size() == 0 || data.rooms[0] is map)
+        && data.students is list && data.students.size() <= 1000 && (data.students.size() == 0 || data.students[0] is map)
+        && data.allocations is list && data.allocations.size() <= 1000 && (data.allocations.size() == 0 || data.allocations[0] is map)
+        && data.invigilatorAssignments is map
+        && (!('shareCode' in data) || isValidShareCode(data.shareCode))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidPublishedPlan(data, shareCode) {
+      return data.keys().hasAll([
+          'shareCode', 'ownerId', 'isActive', 'hideNames', 'title', 'sessionType',
+          'date', 'timeSlot', 'institution', 'rooms', 'entries', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'shareCode', 'ownerId', 'isActive', 'hideNames', 'title', 'sessionType',
+          'date', 'timeSlot', 'institution', 'rooms', 'entries', 'createdAt', 'updatedAt'
+        ])
+        && data.shareCode is string && data.shareCode == shareCode && isValidShareCode(data.shareCode)
+        && data.ownerId is string && data.ownerId == request.auth.uid && isValidId(data.ownerId)
+        && data.isActive is bool
+        && data.hideNames is bool
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 160
+        && data.sessionType is string && data.sessionType in ['FN', 'AN']
+        && data.date is string && data.date.size() >= 1 && data.date.size() <= 60
+        && data.timeSlot is string && data.timeSlot.size() >= 1 && data.timeSlot.size() <= 80
+        && data.institution is string && data.institution.size() <= 160
+        && data.rooms is list && data.rooms.size() <= 30 && (data.rooms.size() == 0 || data.rooms[0] is map)
+        && data.entries is list && data.entries.size() <= 1000 && (data.entries.size() == 0 || data.entries[0] is map)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidPublishedPlanModeration(data, shareCode) {
+      return data.keys().hasAll([
+          'shareCode', 'ownerId', 'isActive', 'hideNames', 'title', 'sessionType',
+          'date', 'timeSlot', 'institution', 'rooms', 'entries', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'shareCode', 'ownerId', 'isActive', 'hideNames', 'title', 'sessionType',
+          'date', 'timeSlot', 'institution', 'rooms', 'entries', 'createdAt', 'updatedAt'
+        ])
+        && data.shareCode is string && data.shareCode == shareCode && isValidShareCode(data.shareCode)
+        && data.ownerId is string && isValidId(data.ownerId)
+        && data.isActive is bool
+        && data.updatedAt is timestamp;
+    }
+
+    // --- Trusted Admin Role Grants (Never self-assignable) ---
+    match /admins/{targetUid} {
+      allow get: if isValidId(targetUid) && (isOwner(targetUid) || isAdmin());
+      allow list: if isAdmin();
+      allow create: if isAdmin()
+        && isValidId(targetUid)
+        && isValidAdminGrant(incoming(), targetUid)
+        && incoming().createdAt == request.time;
+      allow update: if false;
+      allow delete: if isAdmin() && isValidId(targetUid);
+    }
+
+    // --- Private Staff Profiles (PII Isolated to Owner & Admins) ---
+    match /users/{userId} {
+      allow get: if isValidId(userId) && (isOwner(userId) || isAdmin());
+      allow list: if isAdmin();
+      allow create: if isOwner(userId)
+        && isValidId(userId)
+        && isValidUserProfile(incoming(), userId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isOwner(userId)
+        && isValidId(userId)
+        && isValidUserProfile(incoming(), userId)
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'email', 'updatedAt']);
+      allow delete: if isValidId(userId) && (isOwner(userId) || isAdmin());
+
+      // Uploaded CSV rosters, QR PNGs, and entrance posters metadata
+      match /uploads/{uploadId} {
+        allow get: if isValidId(userId) && isValidId(uploadId) && (isOwner(userId) || isAdmin());
+        allow list: if isOwner(userId) || isAdmin();
+        allow create: if isOwner(userId)
+          && isValidId(userId)
+          && isValidId(uploadId)
+          && isValidUploadRecord(incoming(), userId)
+          && incoming().createdAt == request.time;
+        allow update: if false;
+        allow delete: if isValidId(userId) && isValidId(uploadId) && (isOwner(userId) || isAdmin());
+      }
+
+      // Faculty Roster (Owner write, Owner/Admin read & delete)
+      match /faculty/{facultyId} {
+        allow get: if isValidId(userId) && isValidId(facultyId) && (isOwner(userId) || isAdmin());
+        allow list: if isOwner(userId) || isAdmin();
+        allow create: if isOwner(userId)
+          && isValidId(userId)
+          && isValidId(facultyId)
+          && isValidFaculty(incoming(), userId)
+          && incoming().createdAt == request.time;
+        allow update: if isOwner(userId)
+          && isValidId(userId)
+          && isValidId(facultyId)
+          && isValidFaculty(incoming(), userId)
+          && incoming().ownerId == existing().ownerId
+          && incoming().createdAt == existing().createdAt
+          && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'department', 'phone']);
+        allow delete: if isValidId(userId) && isValidId(facultyId) && (isOwner(userId) || isAdmin());
+      }
+
+      // Saved FN/AN Exam Sessions (Owner write, Owner/Admin read & delete)
+      match /examSessions/{sessionId} {
+        allow get: if isValidId(userId) && isValidId(sessionId) && (isOwner(userId) || isAdmin());
+        allow list: if isOwner(userId) || isAdmin();
+        allow create: if isOwner(userId)
+          && isValidId(userId)
+          && isValidId(sessionId)
+          && isValidExamSession(incoming(), userId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+        allow update: if isOwner(userId)
+          && isValidId(userId)
+          && isValidId(sessionId)
+          && isValidExamSession(incoming(), userId)
+          && incoming().ownerId == existing().ownerId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'title', 'sessionType', 'date', 'timeSlot', 'institution',
+            'strategy', 'rooms', 'students', 'allocations',
+            'invigilatorAssignments', 'shareCode', 'updatedAt'
+          ]);
+        allow delete: if isValidId(userId) && isValidId(sessionId) && (isOwner(userId) || isAdmin());
+      }
+    }
+
+    // --- Published Read-Only Plans for Zero-Login Student QR Lookup ---
+    match /publishedPlans/{shareCode} {
+      // Exact-code lookup works without login ONLY when active (or by owner/admin/availability check)
+      allow get: if isValidShareCode(shareCode)
+        && ((resource != null && existing().isActive == true)
+            || (isSignedIn() && (resource == null || existing().ownerId == request.auth.uid || isAdmin())));
+      // Collection enumeration restricted to owner's own plans or admins
+      allow list: if isSignedIn() && (existing().ownerId == request.auth.uid || isAdmin());
+      allow create: if isSignedIn()
+        && isValidShareCode(shareCode)
+        && isValidPublishedPlan(incoming(), shareCode)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isSignedIn()
+        && isValidShareCode(shareCode)
+        && (
+          // Action 1: Owner updates their own published plan
+          (existing().ownerId == request.auth.uid
+            && isValidPublishedPlan(incoming(), shareCode)
+            && incoming().shareCode == existing().shareCode
+            && incoming().ownerId == existing().ownerId
+            && incoming().createdAt == existing().createdAt
+            && incoming().updatedAt == request.time
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'isActive', 'hideNames', 'title', 'sessionType', 'date',
+              'timeSlot', 'institution', 'rooms', 'entries', 'updatedAt'
+            ]))
+          ||
+          // Action 2: Admin pauses or reactivates any published plan
+          (isAdmin()
+            && isValidPublishedPlanModeration(incoming(), shareCode)
+            && incoming().shareCode == existing().shareCode
+            && incoming().ownerId == existing().ownerId
+            && incoming().createdAt == existing().createdAt
+            && incoming().updatedAt == request.time
+            && incoming().diff(existing()).affectedKeys().hasOnly(['isActive', 'updatedAt']))
+        );
+      allow delete: if isSignedIn()
+        && isValidShareCode(shareCode)
+        && (existing().ownerId == request.auth.uid || isAdmin());
+    }
+  }
+}

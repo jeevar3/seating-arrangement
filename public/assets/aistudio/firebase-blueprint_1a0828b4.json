@@ -1,0 +1,330 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "Staff User Profile",
+      "description": "Private profile record for an authenticated exam cell staff member.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "description": "Firebase Auth UID of the staff member.",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "displayName": {
+          "type": "string",
+          "description": "Display name of the staff member.",
+          "maxLength": 100
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "description": "Email address of the staff member.",
+          "maxLength": 160
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when profile was created."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when profile was last updated."
+        }
+      },
+      "required": ["uid", "displayName", "email", "createdAt", "updatedAt"]
+    },
+    "AdminGrant": {
+      "title": "Admin Role Grant",
+      "description": "Trusted marker document granting admin privileges to a specific UID.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "maxLength": 160
+        },
+        "grantedBy": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["uid", "email", "grantedBy", "createdAt"]
+    },
+    "UploadRecord": {
+      "title": "Uploaded File Metadata",
+      "description": "Metadata for CSV rosters, QR PNGs, and entrance posters stored in Firebase Storage.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "kind": {
+          "type": "string",
+          "enum": ["csv", "qr", "poster"]
+        },
+        "fileName": {
+          "type": "string",
+          "maxLength": 160
+        },
+        "storagePath": {
+          "type": "string",
+          "maxLength": 320
+        },
+        "downloadUrl": {
+          "type": "string",
+          "maxLength": 1000
+        },
+        "contentType": {
+          "type": "string",
+          "maxLength": 80
+        },
+        "sizeBytes": {
+          "type": "number"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "ownerId",
+        "kind",
+        "fileName",
+        "storagePath",
+        "downloadUrl",
+        "contentType",
+        "sizeBytes",
+        "createdAt"
+      ]
+    },
+    "FacultyMember": {
+      "title": "Faculty Member",
+      "description": "Faculty member available for invigilator auto-assignment.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "description": "Firebase Auth UID of the staff owner.",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "name": {
+          "type": "string",
+          "description": "Full name of the faculty member.",
+          "maxLength": 100
+        },
+        "department": {
+          "type": "string",
+          "description": "Department code.",
+          "maxLength": 24
+        },
+        "phone": {
+          "type": "string",
+          "description": "Optional contact phone number (never published to student links).",
+          "maxLength": 32
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp."
+        }
+      },
+      "required": ["ownerId", "name", "department", "createdAt"]
+    },
+    "ExamSessionRecord": {
+      "title": "Exam Session Record",
+      "description": "Saved FN/AN examination session including rooms, students, seat allocations, and invigilator assignments.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "description": "Firebase Auth UID of the staff owner.",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "title": {
+          "type": "string",
+          "maxLength": 160
+        },
+        "sessionType": {
+          "type": "string",
+          "enum": ["FN", "AN"]
+        },
+        "date": {
+          "type": "string",
+          "maxLength": 60
+        },
+        "timeSlot": {
+          "type": "string",
+          "maxLength": 80
+        },
+        "institution": {
+          "type": "string",
+          "maxLength": 160
+        },
+        "strategy": {
+          "type": "string",
+          "enum": ["zigzag", "column", "row"]
+        },
+        "rooms": {
+          "type": "array",
+          "description": "Bounded list of exam rooms (max 30)."
+        },
+        "students": {
+          "type": "array",
+          "description": "Bounded list of students (max 1000)."
+        },
+        "allocations": {
+          "type": "array",
+          "description": "Bounded list of seat allocations (max 1000)."
+        },
+        "invigilatorAssignments": {
+          "type": "object",
+          "description": "Map of roomId to array of assigned faculty IDs."
+        },
+        "shareCode": {
+          "type": "string",
+          "maxLength": 24,
+          "pattern": "^[A-Z0-9\\-]+$"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "ownerId",
+        "title",
+        "sessionType",
+        "date",
+        "timeSlot",
+        "institution",
+        "strategy",
+        "rooms",
+        "students",
+        "allocations",
+        "invigilatorAssignments",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "PublishedPlan": {
+      "title": "Published Seating Plan",
+      "description": "Read-only public snapshot accessed by exact share code for zero-login student QR lookup.",
+      "type": "object",
+      "properties": {
+        "shareCode": {
+          "type": "string",
+          "maxLength": 24,
+          "pattern": "^[A-Z0-9\\-]+$"
+        },
+        "ownerId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "isActive": {
+          "type": "boolean"
+        },
+        "hideNames": {
+          "type": "boolean"
+        },
+        "title": {
+          "type": "string",
+          "maxLength": 160
+        },
+        "sessionType": {
+          "type": "string",
+          "enum": ["FN", "AN"]
+        },
+        "date": {
+          "type": "string",
+          "maxLength": 60
+        },
+        "timeSlot": {
+          "type": "string",
+          "maxLength": 80
+        },
+        "institution": {
+          "type": "string",
+          "maxLength": 160
+        },
+        "rooms": {
+          "type": "array",
+          "description": "Bounded list of exam rooms (max 30)."
+        },
+        "entries": {
+          "type": "array",
+          "description": "Bounded list of student seat entries with PII minimized (max 1000)."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "shareCode",
+        "ownerId",
+        "isActive",
+        "hideNames",
+        "title",
+        "sessionType",
+        "date",
+        "timeSlot",
+        "institution",
+        "rooms",
+        "entries",
+        "createdAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Private staff account profile (owner or admin)."
+    },
+    "/admins/{targetUid}": {
+      "schema": { "$ref": "#/entities/AdminGrant" },
+      "description": "Trusted admin role grants managed strictly by existing admins."
+    },
+    "/users/{userId}/uploads/{uploadId}": {
+      "schema": { "$ref": "#/entities/UploadRecord" },
+      "description": "Metadata for CSV rosters, QR PNGs, and entrance posters stored in Firebase Storage."
+    },
+    "/users/{userId}/faculty/{facultyId}": {
+      "schema": { "$ref": "#/entities/FacultyMember" },
+      "description": "Private faculty roster belonging to a staff account."
+    },
+    "/users/{userId}/examSessions/{sessionId}": {
+      "schema": { "$ref": "#/entities/ExamSessionRecord" },
+      "description": "Saved FN/AN examination seating sessions belonging to a staff account."
+    },
+    "/publishedPlans/{shareCode}": {
+      "schema": { "$ref": "#/entities/PublishedPlan" },
+      "description": "Public read-only snapshot by exact share code for zero-login student QR lookup."
+    }
+  }
+}
